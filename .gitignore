@@ -1,0 +1,53 @@
+# dotnet
+bin/
+obj/
+TestResults/
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# logs & secrets
+logs/
+secrets.json
+**/appsettings.*.Local.json
+
+# Docker & Database Data (TAMBAHAN PENTING!)
+deploy/data/
+data/
+**/data/sql/
+**/data/redis/
+**/data/seq/
+
+# Database files
+*.mdf
+*.ldf
+*.ndf
+*.bak
+
+# Environment files
+.env
+.env.local
+.env.development
+.env.production
+
+# Docker
+docker-compose.override.yml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# Temporary files
+*.tmp
+*.log
+tmp/
+temp/
+
+# JANGAN INCLUDE .gitignore SENDIRI!
+# .gitignore  <-- Hapus baris ini!
