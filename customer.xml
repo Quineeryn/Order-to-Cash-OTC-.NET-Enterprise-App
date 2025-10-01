@@ -1,0 +1,6 @@
+<CreateCustomerDto>
+  <Code>CUST-1003</Code>
+  <Name>PT Citra Mandiri</Name>
+  <CreditLimit>25000000</CreditLimit>
+  <IsActive>true</IsActive>
+</CreateCustomerDto>
