@@ -1,8 +1,8 @@
-
 using System.Xml.Serialization;
+
 namespace OtcLite.Application.Customers;
 
-[XmlRoot("Customer")]
+[XmlRoot("Customer")] // bisa kirim <Customer> sebagai root
 public class CreateCustomerDto
 {
     public string Code { get; set; } = "";
