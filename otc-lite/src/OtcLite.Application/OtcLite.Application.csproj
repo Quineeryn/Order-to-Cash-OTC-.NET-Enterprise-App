@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OtcLite.Domain\OtcLite.Domain.csproj" />
+    <ProjectReference Include="..\OtcLite.Infrastructure\OtcLite.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
