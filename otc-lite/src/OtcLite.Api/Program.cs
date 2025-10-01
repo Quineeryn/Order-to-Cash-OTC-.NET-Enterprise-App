@@ -1,6 +1,12 @@
-using Microsoft.EntityFrameworkCore;
-using OtcLite.Infrastructure;
 
+using Asp.Versioning;
+using Asp.Versioning.ApiExplorer;
+using AutoMapper;
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using OtcLite.Application;
+using OtcLite.Application.Customers;
+using OtcLite.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,6 +17,11 @@ builder.Services.AddSwaggerGen();
 builder.Services.AddControllers().AddXmlSerializerFormatters().AddXmlDataContractSerializerFormatters();
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer")));
+builder.Services.AddAutoMapper(typeof(AppMappingProfile));
+builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
+builder.Services.AddScoped<ICustomerService, CustomerService>();
+
+
 
 var app = builder.Build();
 
