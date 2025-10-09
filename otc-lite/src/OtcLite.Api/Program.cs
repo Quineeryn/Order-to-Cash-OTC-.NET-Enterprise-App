@@ -8,6 +8,8 @@ using OtcLite.Application;
 using OtcLite.Application.Customers;
 using OtcLite.Infrastructure;
 using Asp.Versioning.Builder;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -18,10 +20,8 @@ builder.Services
     .AddXmlSerializerFormatters()
     .AddXmlDataContractSerializerFormatters();
 
-// ====== DEV ONLY: InMemory (sementara) ======
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseInMemoryDatabase("otc-dev"));
-// ====== END DEV ======
 
 builder.Services
     .AddApiVersioning(o =>
@@ -50,6 +50,53 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 var app = builder.Build();
 
 app.UseHttpsRedirection();
+
+app.UseExceptionHandler(errApp =>
+{
+    errApp.Run(async context =>
+    {
+        var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerFeature>();
+        var ex = feature?.Error;
+
+        var pd = new ProblemDetails
+        {
+            Title = "Error",
+            Detail = ex?.Message,
+            Instance = context.Request.Path,
+            Status = StatusCodes.Status500InternalServerError,
+            Type = "https://otc-lite/errors/server-error",
+        };
+
+        switch (ex)
+        {
+            case KeyNotFoundException:
+                pd.Status = StatusCodes.Status404NotFound;
+                pd.Title = "Not Found";
+                pd.Type = "https://otc-lite/errors/not-found";
+                break;
+
+            case ValidationException vex:
+                pd.Status = StatusCodes.Status400BadRequest;
+                pd.Title = "Validation failed";
+                pd.Type = "https://otc-lite/errors/validation";
+                pd.Extensions["errors"] = vex.Errors
+                    .GroupBy(e => e.PropertyName)
+                    .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
+                break;
+
+            case InvalidOperationException:
+                pd.Status = StatusCodes.Status409Conflict;
+                pd.Title = "Conflict";
+                pd.Type = "https://otc-lite/errors/conflict";
+                break;
+        }
+
+        context.Response.ContentType = "application/problem+json";
+        context.Response.StatusCode = pd.Status ?? StatusCodes.Status500InternalServerError;
+        await context.Response.WriteAsync(JsonSerializer.Serialize(pd));
+    });
+});
+
 app.MapControllers();
 
 // Configure the HTTP request pipeline.
