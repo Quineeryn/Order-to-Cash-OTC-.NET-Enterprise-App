@@ -2,7 +2,7 @@ using System.Xml.Serialization;
 
 namespace OtcLite.Application.Customers;
 
-[XmlRoot("Customer")] // bisa kirim <Customer> sebagai root
+[XmlRoot("Customer")]
 public class CreateCustomerDto
 {
     public string Code { get; set; } = "";
@@ -14,5 +14,18 @@ public class CreateCustomerDto
     public bool IsActive { get; set; }
 }
 
-public record CustomerDto(Guid Id, string Code, string Name, bool IsActive);
-public record CustomerCreatedDto(Guid Id, string Code);
+[XmlRoot("Customer")]
+public class CustomerDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; }
+}
+
+[XmlRoot("CustomerCreated")]
+public class CustomerCreatedDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+}

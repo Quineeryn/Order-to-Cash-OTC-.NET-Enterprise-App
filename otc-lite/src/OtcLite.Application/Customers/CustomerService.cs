@@ -36,7 +36,11 @@ public class CustomerService : ICustomerService
         _db.Customers.Add(entity);
         await _db.SaveChangesAsync();
 
-        return new CustomerCreatedDto(entity.Id, entity.Code);
+        return new CustomerCreatedDto
+        {
+            Id = entity.Id,
+            Code = entity.Code
+        };
     }
 
     public async Task<CustomerDto> GetByIdAsync(Guid id)

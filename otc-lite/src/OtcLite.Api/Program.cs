@@ -18,6 +18,11 @@ builder.Services
     .AddXmlSerializerFormatters()
     .AddXmlDataContractSerializerFormatters();
 
+// ====== DEV ONLY: InMemory (sementara) ======
+builder.Services.AddDbContext<AppDbContext>(opt =>
+    opt.UseInMemoryDatabase("otc-dev"));
+// ====== END DEV ======
+
 builder.Services
     .AddApiVersioning(o =>
     {
@@ -34,8 +39,8 @@ builder.Services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer")));
+// builder.Services.AddDbContext<AppDbContext>(opt =>
+//     opt.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer")));
 
 builder.Services.AddAutoMapper(typeof(AppMappingProfile));
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
