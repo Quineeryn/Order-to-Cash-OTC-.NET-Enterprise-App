@@ -2,6 +2,9 @@ using AutoMapper;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using OtcLite.Infrastructure;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace OtcLite.Application.Customers;
 
@@ -9,6 +12,9 @@ public interface ICustomerService
 {
     Task<CustomerCreatedDto> CreateAsync(CreateCustomerDto dto);
     Task<CustomerDto> GetByIdAsync(Guid id);
+
+    // ⬇️ Tambahkan ini
+    Task<(IReadOnlyList<CustomerDto> Items, int Total)> ListAsync(int page, int pageSize, string? search);
 }
 
 public class CustomerService : ICustomerService
@@ -36,17 +42,38 @@ public class CustomerService : ICustomerService
         _db.Customers.Add(entity);
         await _db.SaveChangesAsync();
 
-        return new CustomerCreatedDto
-        {
-            Id = entity.Id,
-            Code = entity.Code
-        };
+        return new CustomerCreatedDto { Id = entity.Id, Code = entity.Code };
     }
 
     public async Task<CustomerDto> GetByIdAsync(Guid id)
     {
-        var e = await _db.Customers.FirstOrDefaultAsync(x => x.Id == id)
+        var e = await _db.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id)
                 ?? throw new KeyNotFoundException("Customer not found.");
         return _mapper.Map<CustomerDto>(e);
+    }
+
+    // ⬇️ Implementasi ListAsync
+    public async Task<(IReadOnlyList<CustomerDto> Items, int Total)> ListAsync(int page, int pageSize, string? search)
+    {
+        if (page <= 0) page = 1;
+        if (pageSize <= 0 || pageSize > 100) pageSize = 20;
+
+        var q = _db.Customers.AsNoTracking().AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            q = q.Where(x => x.Code.Contains(search) || x.Name.Contains(search));
+        }
+
+        var total = await q.CountAsync();
+
+        var entities = await q.OrderBy(x => x.Code)
+                              .Skip((page - 1) * pageSize)
+                              .Take(pageSize)
+                              .ToListAsync();
+
+        var items = entities.Select(e => _mapper.Map<CustomerDto>(e)).ToList();
+
+        return (items, total);
     }
 }
