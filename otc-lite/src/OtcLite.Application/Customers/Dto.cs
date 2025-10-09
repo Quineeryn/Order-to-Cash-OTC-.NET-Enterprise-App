@@ -14,6 +14,17 @@ public class CreateCustomerDto
     public bool IsActive { get; set; }
 }
 
+public class UpdateCustomerDto
+{
+    public string Name { get; set; } = "";
+    public string? TaxId { get; set; }
+    public string? BillingAddress { get; set; }
+    public string? ShippingAddress { get; set; }
+    public decimal CreditLimit { get; set; }
+    public bool IsActive { get; set; }
+}
+
+
 [XmlRoot("Customer")]
 public class CustomerDto
 {
