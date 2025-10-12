@@ -20,6 +20,10 @@ builder.Services
     .AddXmlSerializerFormatters()
     .AddXmlDataContractSerializerFormatters();
 
+builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
+// Jika file validator Update terpisah di assembly sama, baris di atas sudah meng-cover.
+// (Tidak perlu baris ekstra.)
+
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseInMemoryDatabase("otc-dev"));
 
