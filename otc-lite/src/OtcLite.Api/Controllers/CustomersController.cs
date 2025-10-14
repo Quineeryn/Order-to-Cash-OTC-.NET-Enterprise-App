@@ -60,6 +60,23 @@ public class CustomersController : ControllerBase
 
         return Ok(payload);
     }
+
+    // PUT: update by id
+[HttpPut("{id:guid}")]
+[Consumes("application/json", "application/xml")]
+public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCustomerDto dto)
+{
+    await _svc.UpdateAsync(id, dto);
+    return NoContent();
+}
+
+    // DELETE by id
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id)
+    {
+        await _svc.DeleteAsync(id);
+        return NoContent();
+    }
 }
 
 // Wrapper untuk respons list agar XML rapi (bukan anonymous object)

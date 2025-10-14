@@ -13,7 +13,7 @@ public interface ICustomerService
     Task<CustomerCreatedDto> CreateAsync(CreateCustomerDto dto);
     Task<CustomerDto> GetByIdAsync(Guid id);
     Task UpdateAsync(Guid id, UpdateCustomerDto dto);
-Task DeleteAsync(Guid id);
+    Task DeleteAsync(Guid id);
 
     // ⬇️ Tambahkan ini
     Task<(IReadOnlyList<CustomerDto> Items, int Total)> ListAsync(int page, int pageSize, string? search);
