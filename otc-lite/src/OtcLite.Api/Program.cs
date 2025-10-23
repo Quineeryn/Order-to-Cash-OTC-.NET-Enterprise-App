@@ -10,9 +10,10 @@ using OtcLite.Infrastructure;
 using Asp.Versioning.Builder;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
-
+builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration));
 // Add services to the container.
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services
@@ -52,6 +53,7 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 
 
 var app = builder.Build();
+app.UseSerilogRequestLogging();
 
 app.UseHttpsRedirection();
 
