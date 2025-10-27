@@ -51,6 +51,7 @@ builder.Services.AddAutoMapper(typeof(AppMappingProfile));
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 
+builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 app.UseSerilogRequestLogging();
@@ -120,7 +121,7 @@ var summaries = new[]
 
 app.MapGet("/weatherforecast", () =>
 {
-    var forecast =  Enumerable.Range(1, 5).Select(index =>
+    var forecast = Enumerable.Range(1, 5).Select(index =>
         new WeatherForecast
         (
             DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
@@ -132,6 +133,10 @@ app.MapGet("/weatherforecast", () =>
 })
 .WithName("GetWeatherForecast")
 .WithOpenApi();
+
+app.MapHealthChecks("/health");        // liveness
+app.MapHealthChecks("/health/ready");  // readiness (sementara sama; nanti kita tambahkan DB check)
+
 
 app.Run();
 
