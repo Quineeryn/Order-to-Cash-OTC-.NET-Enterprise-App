@@ -25,8 +25,8 @@ builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
 // Jika file validator Update terpisah di assembly sama, baris di atas sudah meng-cover.
 // (Tidak perlu baris ekstra.)
 
-builder.Services.AddDbContext<AppDbContext>(opt =>
-    opt.UseInMemoryDatabase("otc-dev"));
+// builder.Services.AddDbContext<AppDbContext>(opt =>
+//     opt.UseInMemoryDatabase("otc-dev"));
 
 builder.Services
     .AddApiVersioning(o =>
@@ -44,18 +44,17 @@ builder.Services
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-// builder.Services.AddDbContext<AppDbContext>(opt =>
-//     opt.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer")));
+builder.Services.AddDbContext<AppDbContext>(opt =>
+     opt.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer")));
 
 builder.Services.AddAutoMapper(typeof(AppMappingProfile));
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
-
 builder.Services.AddHealthChecks();
 
 var app = builder.Build();
-app.UseSerilogRequestLogging();
 
+app.UseSerilogRequestLogging();
 app.UseHttpsRedirection();
 
 app.UseExceptionHandler(errApp =>
