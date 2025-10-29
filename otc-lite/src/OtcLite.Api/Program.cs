@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 using OtcLite.Api.Middleware;
 using OtcLite.Api.Errors;
+using Microsoft.AspNetCore.Http;
 
 Log.Logger = new LoggerConfiguration()
     .Enrich.FromLogContext()
@@ -64,24 +65,50 @@ builder.Services.AddRateLimiter(options =>
 {
     // ProblemDetails untuk 429
     options.OnRejected = async (ctx, token) =>
-    {
-        ctx.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-        {
-            ctx.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
-        }
+{
+    var http = ctx.HttpContext;
 
-        var pd = new Microsoft.AspNetCore.Mvc.ProblemDetails
-        {
-            Status = StatusCodes.Status429TooManyRequests,
-            Title = "Too Many Requests",
-            Type = "https://httpstatuses.com/429",
-            Detail = "Rate limit exceeded. Please retry later.",
-            Instance = ctx.HttpContext.Request.Path
-        };
-        ctx.HttpContext.Response.ContentType = "application/problem+json";
-        await ctx.HttpContext.Response.WriteAsJsonAsync(pd, token);
+    // Ambil policy name dari endpoint attribute
+    var endpoint = http.GetEndpoint();
+    var policyName = endpoint?
+        .Metadata.GetMetadata<EnableRateLimitingAttribute>()?
+        .PolicyName ?? "unknown";
+
+    http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+
+    int? retryAfterSec = null;
+    if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retry))
+    {
+        retryAfterSec = (int)Math.Ceiling(retry.TotalSeconds);
+        http.Response.Headers.RetryAfter = retryAfterSec.ToString();
+    }
+
+    // identitas klien (sesuai partitioner-mu)
+    var clientId = http.Request.Headers.TryGetValue("X-Client-Id", out var h) && !string.IsNullOrWhiteSpace(h)
+        ? h.ToString()
+        : (http.Connection.RemoteIpAddress?.ToString() ?? "anon");
+
+    // log
+    var logger = http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("RateLimiter");
+    logger.LogWarning("429 Too Many Requests. Policy={Policy}, Client={ClientId}, Path={Path}, RetryAfter={RetryAfter}",
+        policyName, clientId, http.Request.Path, retryAfterSec);
+
+    var pd = new Microsoft.AspNetCore.Mvc.ProblemDetails
+    {
+        Status = StatusCodes.Status429TooManyRequests,
+        Title = "Too Many Requests",
+        Type = "https://httpstatuses.com/429",
+        Detail = "Rate limit exceeded. Please retry later.",
+        Instance = http.Request.Path
     };
+    pd.Extensions["policy"] = policyName;
+    if (retryAfterSec.HasValue) pd.Extensions["retryAfterSeconds"] = retryAfterSec.Value;
+    pd.Extensions["clientId"] = clientId;
+
+    http.Response.ContentType = "application/problem+json";
+    await http.Response.WriteAsJsonAsync(pd, token);
+    };
+
 
     // Helper: identitas klien (X-Client-Id → IP → "anon")
     static string GetClientId(HttpContext ctx)
