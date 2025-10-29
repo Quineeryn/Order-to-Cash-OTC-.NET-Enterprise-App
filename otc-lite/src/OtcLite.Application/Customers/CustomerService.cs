@@ -12,7 +12,7 @@ public interface ICustomerService
 {
     Task<CustomerCreatedDto> CreateAsync(CreateCustomerDto dto);
     Task<CustomerDto> GetByIdAsync(Guid id);
-    Task UpdateAsync(Guid id, UpdateCustomerDto dto);
+    Task UpdateAsync(Guid id, UpdateCustomerDto dto, string ifMatchBase64);
     Task DeleteAsync(Guid id);
 
     // ⬇️ Tambahkan ini
@@ -79,32 +79,38 @@ public class CustomerService : ICustomerService
         return (items, total);
     }
 
-    public async Task UpdateAsync(Guid id, UpdateCustomerDto dto)
+    public async Task UpdateAsync(Guid id, UpdateCustomerDto dto, string ifMatchBase64)
 {
-    var e = await _db.Customers.FirstOrDefaultAsync(x => x.Id == id)
-            ?? throw new KeyNotFoundException("Customer not found.");
+    // Ambil entity
+    var customer = await _db.Customers
+        .SingleOrDefaultAsync(x => x.Id == id)
+        ?? throw new KeyNotFoundException("Customer not found.");
 
-    // Validasi (kalau tambahkan validator update)
-    // await new UpdateCustomerValidator().ValidateAndThrowAsync(dto);
-    // Jika sudah register di DI:
-    // var uv = ctx.GetRequiredService<IValidator<UpdateCustomerDto>>();
-    // await uv.ValidateAndThrowAsync(dto);
+    // Decode ETag (base64 → byte[])
+    var expected = Convert.FromBase64String(ifMatchBase64 ?? string.Empty);
 
-    e.Name = dto.Name;
-    e.TaxId = dto.TaxId;
-    e.BillingAddress = dto.BillingAddress;
-    e.ShippingAddress = dto.ShippingAddress;
-    e.CreditLimit = dto.CreditLimit;
-    e.IsActive = dto.IsActive;
+    // Cek RowVersion (optimistic concurrency)
+    if (customer.Rowversion is null || !customer.Rowversion.SequenceEqual(expected))
+        throw new DbUpdateConcurrencyException("ETag does not match current version.");
+
+    // Map field yang boleh diubah
+    customer.Name            = dto.Name;
+    customer.TaxId           = dto.TaxId;
+    customer.BillingAddress  = dto.BillingAddress;
+    customer.ShippingAddress = dto.ShippingAddress;
+    customer.CreditLimit     = dto.CreditLimit;
+    customer.IsActive        = dto.IsActive;
 
     await _db.SaveChangesAsync();
 }
 
 public async Task DeleteAsync(Guid id)
 {
-    var e = await _db.Customers.FirstOrDefaultAsync(x => x.Id == id)
-            ?? throw new KeyNotFoundException("Customer not found.");
-    _db.Customers.Remove(e);
+    var customer = await _db.Customers
+        .SingleOrDefaultAsync(x => x.Id == id)
+        ?? throw new KeyNotFoundException("Customer not found.");
+
+    _db.Customers.Remove(customer);
     await _db.SaveChangesAsync();
 }
 

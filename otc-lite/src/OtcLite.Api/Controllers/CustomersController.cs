@@ -28,6 +28,7 @@ public class CustomersController : ControllerBase
     public async Task<ActionResult<CustomerDto>> GetById(Guid id)
     {
         var dto = await _svc.GetByIdAsync(id); // lempar KeyNotFoundException kalau tidak ada → ditangani global handler (disarankan)
+        Response.Headers.ETag = $"W/\"{dto.ETag}\"";
         return Ok(dto);
     }
 
@@ -62,35 +63,56 @@ public class CustomersController : ControllerBase
     }
 
     // PUT: update by id
-[HttpPut("{id:guid}")]
-[Consumes("application/json", "application/xml")]
-public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCustomerDto dto)
-{
-    await _svc.UpdateAsync(id, dto);
-    return NoContent();
-}
+    [HttpPut("{id:guid}")]
+    [Consumes("application/json", "application/xml")]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCustomerDto dto, [FromHeader(Name = "If-Match")] string? ifMatch = null)
+    {
+        if (string.IsNullOrWhiteSpace(ifMatch))
+        {
+            // 428 Precondition Required lebih tepat untuk If-Match yang hilang
+            return Problem(title: "Missing If-Match header", statusCode: 428);
+        }
 
-    // DELETE by id
+        var tag = NormalizeETag(ifMatch);
+
+        await _svc.UpdateAsync(id, dto, tag);
+        return NoContent();
+
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
         await _svc.DeleteAsync(id);
         return NoContent();
     }
-}
 
-// Wrapper untuk respons list agar XML rapi (bukan anonymous object)
-[XmlRoot("CustomersPage")]
-public class CustomersPageDto
-{
-    [XmlArray("Items")]
-    [XmlArrayItem("Customer")]
-    public List<CustomerDto> Items { get; set; } = new();
+    // Wrapper untuk respons list agar XML rapi (bukan anonymous object)
+    [XmlRoot("CustomersPage")]
+    public class CustomersPageDto
+    {
+        [XmlArray("Items")]
+        [XmlArrayItem("Customer")]
+        public List<CustomerDto> Items { get; set; } = new();
 
-    public int Total { get; set; }
-    public int Page { get; set; }
-    public int PageSize { get; set; }
+        public int Total { get; set; }
+        public int Page { get; set; }
+        public int PageSize { get; set; }
 
-    [XmlElement(IsNullable = true)]
-    public string? Search { get; set; }
+        [XmlElement(IsNullable = true)]
+        public string? Search { get; set; }
+    }
+
+    private static string NormalizeETag(string etag)
+    {
+        var t = etag.Trim();
+
+        // Contoh header: W/"base64..." atau "base64..."
+        if (t.StartsWith("W/")) t = t.Substring(2).Trim();
+        if (t.StartsWith("\"") && t.EndsWith("\"") && t.Length >= 2)
+            t = t.Substring(1, t.Length - 2);
+
+        return t;
+    }
+
 }

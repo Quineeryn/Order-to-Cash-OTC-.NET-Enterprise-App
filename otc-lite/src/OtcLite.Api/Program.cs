@@ -105,6 +105,21 @@ app.UseExceptionHandler(errApp =>
     });
 });
 
+app.Use(async (ctx, next) =>
+{
+    try { await next(); }
+    catch (DbUpdateConcurrencyException)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            title = "Concurrency conflict",
+            detail = "The resource was modified by another process. Refresh and retry with the latest ETag.",
+            status = 409
+        });
+    }
+});
+
 app.MapControllers();
 
 // Configure the HTTP request pipeline.
