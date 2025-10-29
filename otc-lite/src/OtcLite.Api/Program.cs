@@ -11,6 +11,7 @@ using Asp.Versioning.Builder;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Serilog;
+using OtcLite.Api.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration));
@@ -53,6 +54,7 @@ builder.Services.AddAutoMapper(typeof(AppMappingProfile));
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddHealthChecks();
+builder.Services.AddMemoryCache();
 
 var app = builder.Build();
 
@@ -119,6 +121,8 @@ app.Use(async (ctx, next) =>
         });
     }
 });
+
+app.UseMiddleware<IdempotencyMiddleware>();
 
 app.MapControllers();
 
