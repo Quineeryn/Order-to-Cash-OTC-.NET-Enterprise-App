@@ -83,35 +83,41 @@ public class IdempotencyMiddleware
         {
             await _next(ctx); // jalankan pipeline
 
-            buffer.Position = 0;
-            var bytes = buffer.ToArray();
+            var statusCode = ctx.Response.StatusCode;
+            var isSuccess = statusCode >= 200 && statusCode < 300;
 
-            var headersToPersist = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-            foreach (var h in ctx.Response.Headers)
+            if (isSuccess)
             {
-                if (string.Equals(h.Key, "Location", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(h.Key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                buffer.Position = 0;
+                var bytes = buffer.ToArray();
+
+                var headersToPersist = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+                foreach (var h in ctx.Response.Headers)
                 {
-                    headersToPersist[h.Key] = h.Value.ToString();
+                    if (string.Equals(h.Key, "Location", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(h.Key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                    {
+                        headersToPersist[h.Key] = h.Value.ToString();
+                    }
                 }
+
+                var cached = new CachedResponse
+                {
+                    StatusCode = ctx.Response.StatusCode,
+                    Headers = headersToPersist,
+                    Body = bytes.Length > 0 ? bytes : null,
+                    ContentType = ctx.Response.ContentType
+                };
+
+                _cache.Set(cacheKey, cached, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TTL,
+                    Size = (cached.Body?.Length ?? 0) + 512 // optional: jika pakai MemoryCache with size limit
+                });
+
+                buffer.Position = 0;
+                await buffer.CopyToAsync(originalBody);
             }
-
-            var cached = new CachedResponse
-            {
-                StatusCode  = ctx.Response.StatusCode,
-                Headers     = headersToPersist,
-                Body        = bytes.Length > 0 ? bytes : null,
-                ContentType = ctx.Response.ContentType
-            };
-
-            _cache.Set(cacheKey, cached, new MemoryCacheEntryOptions
-            {
-                AbsoluteExpirationRelativeToNow = TTL,
-                Size = (cached.Body?.Length ?? 0) + 512 // optional: jika pakai MemoryCache with size limit
-            });
-
-            buffer.Position = 0;
-            await buffer.CopyToAsync(originalBody);
         }
         finally
         {
