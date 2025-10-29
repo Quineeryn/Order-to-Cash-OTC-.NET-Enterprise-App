@@ -17,6 +17,10 @@ public class CustomersController : ControllerBase
     // POST: create (XML/JSON)
     [HttpPost]
     [Consumes("application/xml", "application/json")]
+    [ProducesResponseType(typeof(CustomerCreatedDto), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<CustomerCreatedDto>> Create([FromBody] CreateCustomerDto dto)
     {
         var result = await _svc.CreateAsync(dto);
@@ -25,6 +29,8 @@ public class CustomersController : ControllerBase
 
     // GET by id
     [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(CustomerDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<ActionResult<CustomerDto>> GetById(Guid id)
     {
         var dto = await _svc.GetByIdAsync(id); // lempar KeyNotFoundException kalau tidak ada → ditangani global handler (disarankan)
