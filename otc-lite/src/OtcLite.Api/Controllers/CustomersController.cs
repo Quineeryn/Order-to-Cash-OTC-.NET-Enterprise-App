@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using OtcLite.Application.Customers;
 using Asp.Versioning;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Xml.Serialization;
 
 namespace OtcLite.Api.Controllers;
@@ -15,6 +16,7 @@ public class CustomersController : ControllerBase
     public CustomersController(ICustomerService svc) => _svc = svc;
 
     // POST: create (XML/JSON)
+    [EnableRateLimiting("write")]
     [HttpPost]
     [Consumes("application/xml", "application/json")]
     [ProducesResponseType(typeof(CustomerCreatedDto), StatusCodes.Status201Created)]
@@ -28,6 +30,7 @@ public class CustomersController : ControllerBase
     }
 
     // GET by id
+    [EnableRateLimiting("read")]
     [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(CustomerDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -39,35 +42,37 @@ public class CustomersController : ControllerBase
     }
 
     // GET list (paging + search), returns XML/JSON
-   [HttpGet]
-public async Task<ActionResult<CustomersPageDto>> List(
-    [FromQuery] int page = 1,
-    [FromQuery] int pageSize = 20,
-    [FromQuery] string? search = null,
-    [FromQuery] string? sort = "code",   // code|name|creditLimit|isActive
-    [FromQuery] string? dir  = "asc")    // asc|desc
-{
-    if (page <= 0) page = 1;
-    if (pageSize <= 0 || pageSize > 100) pageSize = 20;
-
-    var res = await _svc.ListAsync(page, pageSize, search, sort, dir);
-
-    Response.Headers["X-Total-Count"] = res.Total.ToString();
-
-    var payload = new CustomersPageDto
+    [EnableRateLimiting("read")]
+    [HttpGet]
+    public async Task<ActionResult<CustomersPageDto>> List(
+     [FromQuery] int page = 1,
+     [FromQuery] int pageSize = 20,
+     [FromQuery] string? search = null,
+     [FromQuery] string? sort = "code",   // code|name|creditLimit|isActive
+     [FromQuery] string? dir = "asc")    // asc|desc
     {
-        Items    = res.Items.ToList(),
-        Total    = res.Total,
-        Page     = res.Page,
-        PageSize = res.PageSize,
-        Search   = res.Search
-    };
+        if (page <= 0) page = 1;
+        if (pageSize <= 0 || pageSize > 100) pageSize = 20;
 
-    return Ok(payload);
-}
+        var res = await _svc.ListAsync(page, pageSize, search, sort, dir);
+
+        Response.Headers["X-Total-Count"] = res.Total.ToString();
+
+        var payload = new CustomersPageDto
+        {
+            Items = res.Items.ToList(),
+            Total = res.Total,
+            Page = res.Page,
+            PageSize = res.PageSize,
+            Search = res.Search
+        };
+
+        return Ok(payload);
+    }
 
 
     // PUT: update by id
+    [EnableRateLimiting("write")]
     [HttpPut("{id:guid}")]
     [Consumes("application/json", "application/xml")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCustomerDto dto, [FromHeader(Name = "If-Match")] string? ifMatch = null)
@@ -85,6 +90,7 @@ public async Task<ActionResult<CustomersPageDto>> List(
 
     }
 
+    [EnableRateLimiting("write")]
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {

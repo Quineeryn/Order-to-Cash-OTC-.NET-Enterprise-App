@@ -11,6 +11,8 @@ using Asp.Versioning.Builder;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Serilog;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 using OtcLite.Api.Middleware;
 using OtcLite.Api.Errors;
 
@@ -58,6 +60,75 @@ var conn = builder.Configuration.GetConnectionString("SqlServer");
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseSqlServer(conn, sql => sql.EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null)));
 
+builder.Services.AddRateLimiter(options =>
+{
+    // ProblemDetails untuk 429
+    options.OnRejected = async (ctx, token) =>
+    {
+        ctx.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        if (ctx.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            ctx.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+        }
+
+        var pd = new Microsoft.AspNetCore.Mvc.ProblemDetails
+        {
+            Status = StatusCodes.Status429TooManyRequests,
+            Title = "Too Many Requests",
+            Type = "https://httpstatuses.com/429",
+            Detail = "Rate limit exceeded. Please retry later.",
+            Instance = ctx.HttpContext.Request.Path
+        };
+        ctx.HttpContext.Response.ContentType = "application/problem+json";
+        await ctx.HttpContext.Response.WriteAsJsonAsync(pd, token);
+    };
+
+    // Helper: identitas klien (X-Client-Id → IP → "anon")
+    static string GetClientId(HttpContext ctx)
+    {
+        if (ctx.Request.Headers.TryGetValue("X-Client-Id", out var h) && !string.IsNullOrWhiteSpace(h))
+            return h.ToString();
+        var ip = ctx.Connection.RemoteIpAddress?.ToString();
+        return string.IsNullOrWhiteSpace(ip) ? "anon" : ip!;
+    }
+
+    // Policy: READ — lebih longgar (contoh: 100 req/1 menit per client, burst 20)
+    options.AddPolicy("read", httpContext =>
+        RateLimitPartition.GetTokenBucketLimiter(
+            partitionKey: GetClientId(httpContext),
+            factory: _ => new TokenBucketRateLimiterOptions
+            {
+                TokenLimit = 100,                 // kapasitas bucket
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,                   // tolak langsung kalau habis
+                ReplenishmentPeriod = TimeSpan.FromSeconds(60),
+                TokensPerPeriod = 100,            // isi ulang 100/menit
+                AutoReplenishment = true
+            }));
+
+    // Policy: WRITE — lebih ketat (contoh: 10 req/1 menit per client, burst 5)
+    options.AddPolicy("write", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: GetClientId(httpContext),
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,                 // maksimal 10 request
+                Window = TimeSpan.FromMinutes(1), // per 1 menit
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            }));
+
+    // (opsional) Global limiter ringan (concurrency) — contoh 200 concurrent requests total
+    // options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx =>
+    //     RateLimitPartition.GetConcurrencyLimiter("global", _ => new ConcurrencyLimiterOptions
+    //     {
+    //         PermitLimit = 200,
+    //         QueueLimit = 0,
+    //         QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+    //     }));
+});
+
+
 
 builder.Services.AddAutoMapper(typeof(AppMappingProfile));
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
@@ -65,9 +136,11 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddHealthChecks();
 builder.Services.AddMemoryCache();
 builder.Services.AddProblemDetails();
-builder.Services.AddExceptionHandler<ApiExceptionHandler>();    
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 const string CorrelationHeader = "X-Correlation-Id";
 app.Use(async (ctx, next) =>
@@ -87,7 +160,6 @@ app.Use(async (ctx, next) =>
 
 app.UseSerilogRequestLogging();
 //app.UseHttpsRedirection();
-app.UseExceptionHandler();
 
 app.UseExceptionHandler(errApp =>
 {
@@ -150,6 +222,7 @@ app.Use(async (ctx, next) =>
     }
 });
 
+app.UseRateLimiter();
 app.UseMiddleware<IdempotencyMiddleware>();
 
 app.MapControllers();
