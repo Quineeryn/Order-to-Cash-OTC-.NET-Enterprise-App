@@ -10,4 +10,5 @@ public class Customer
     public string? ShippingAddress { get; set; }
     public decimal CreditLimit { get; set; }
     public bool IsActive { get; set; } = true;
+    public byte[] Rowversion { get; set; } = Array.Empty<byte>();
 }
