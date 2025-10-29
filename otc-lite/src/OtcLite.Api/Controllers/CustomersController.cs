@@ -33,34 +33,33 @@ public class CustomersController : ControllerBase
     }
 
     // GET list (paging + search), returns XML/JSON
-    [HttpGet]
-    public async Task<ActionResult<CustomersPageDto>> List(
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string? search = null)
+   [HttpGet]
+public async Task<ActionResult<CustomersPageDto>> List(
+    [FromQuery] int page = 1,
+    [FromQuery] int pageSize = 20,
+    [FromQuery] string? search = null,
+    [FromQuery] string? sort = "code",   // code|name|creditLimit|isActive
+    [FromQuery] string? dir  = "asc")    // asc|desc
+{
+    if (page <= 0) page = 1;
+    if (pageSize <= 0 || pageSize > 100) pageSize = 20;
+
+    var res = await _svc.ListAsync(page, pageSize, search, sort, dir);
+
+    Response.Headers["X-Total-Count"] = res.Total.ToString();
+
+    var payload = new CustomersPageDto
     {
-        if (page <= 0) page = 1;
-        if (pageSize <= 0 || pageSize > 100) pageSize = 20;
+        Items    = res.Items.ToList(),
+        Total    = res.Total,
+        Page     = res.Page,
+        PageSize = res.PageSize,
+        Search   = res.Search
+    };
 
-        var result = await _svc.ListAsync(page, pageSize, search);
-        var items = result.Items;
-        var total = result.Total;
+    return Ok(payload);
+}
 
-        // header total untuk klien yang butuh
-        Response.Headers["X-Total-Count"] = total.ToString();
-
-        // bentuk respons yang enak untuk XML & JSON
-        var payload = new CustomersPageDto
-        {
-            Items = items.ToList(),
-            Total = total,
-            Page = page,
-            PageSize = pageSize,
-            Search = string.IsNullOrWhiteSpace(search) ? null : search
-        };
-
-        return Ok(payload);
-    }
 
     // PUT: update by id
     [HttpPut("{id:guid}")]

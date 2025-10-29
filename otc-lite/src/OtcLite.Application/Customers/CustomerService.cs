@@ -2,6 +2,8 @@ using AutoMapper;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using OtcLite.Infrastructure;
+using OtcLite.Application.Common;
+using AutoMapper.QueryableExtensions; 
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -14,9 +16,10 @@ public interface ICustomerService
     Task<CustomerDto> GetByIdAsync(Guid id);
     Task UpdateAsync(Guid id, UpdateCustomerDto dto, string ifMatchBase64);
     Task DeleteAsync(Guid id);
+    Task<PagedResult<CustomerDto>> ListAsync(int page, int pageSize, string? search, string? sort, string? dir);
+    
 
-    // ⬇️ Tambahkan ini
-    Task<(IReadOnlyList<CustomerDto> Items, int Total)> ListAsync(int page, int pageSize, string? search);
+    
 }
 
 public class CustomerService : ICustomerService
@@ -80,38 +83,71 @@ public class CustomerService : ICustomerService
     }
 
     public async Task UpdateAsync(Guid id, UpdateCustomerDto dto, string ifMatchBase64)
+    {
+        // Ambil entity
+        var customer = await _db.Customers
+            .SingleOrDefaultAsync(x => x.Id == id)
+            ?? throw new KeyNotFoundException("Customer not found.");
+
+        // Decode ETag (base64 → byte[])
+        var expected = Convert.FromBase64String(ifMatchBase64 ?? string.Empty);
+
+        // Cek RowVersion (optimistic concurrency)
+        if (customer.Rowversion is null || !customer.Rowversion.SequenceEqual(expected))
+            throw new DbUpdateConcurrencyException("ETag does not match current version.");
+
+        // Map field yang boleh diubah
+        customer.Name = dto.Name;
+        customer.TaxId = dto.TaxId;
+        customer.BillingAddress = dto.BillingAddress;
+        customer.ShippingAddress = dto.ShippingAddress;
+        customer.CreditLimit = dto.CreditLimit;
+        customer.IsActive = dto.IsActive;
+
+        await _db.SaveChangesAsync();
+    }
+
+    public async Task DeleteAsync(Guid id)
+    {
+        var customer = await _db.Customers
+            .SingleOrDefaultAsync(x => x.Id == id)
+            ?? throw new KeyNotFoundException("Customer not found.");
+
+        _db.Customers.Remove(customer);
+        await _db.SaveChangesAsync();
+    }
+
+
+    public async Task<PagedResult<CustomerDto>> ListAsync(
+    int page, int pageSize, string? search, string? sort, string? dir)
 {
-    // Ambil entity
-    var customer = await _db.Customers
-        .SingleOrDefaultAsync(x => x.Id == id)
-        ?? throw new KeyNotFoundException("Customer not found.");
+    var q = _db.Customers.AsNoTracking();
 
-    // Decode ETag (base64 → byte[])
-    var expected = Convert.FromBase64String(ifMatchBase64 ?? string.Empty);
+    if (!string.IsNullOrWhiteSpace(search))
+    {
+        var term = search.Trim();
+        q = q.Where(c => EF.Functions.Like(c.Code, $"%{term}%")
+                      || EF.Functions.Like(c.Name, $"%{term}%"));
+    }
 
-    // Cek RowVersion (optimistic concurrency)
-    if (customer.Rowversion is null || !customer.Rowversion.SequenceEqual(expected))
-        throw new DbUpdateConcurrencyException("ETag does not match current version.");
+    var isDesc = string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
+    switch ((sort ?? "code").ToLowerInvariant())
+    {
+        case "name":        q = isDesc ? q.OrderByDescending(c => c.Name)        : q.OrderBy(c => c.Name);        break;
+        case "creditlimit": q = isDesc ? q.OrderByDescending(c => c.CreditLimit) : q.OrderBy(c => c.CreditLimit); break;
+        case "isactive":    q = isDesc ? q.OrderByDescending(c => c.IsActive)    : q.OrderBy(c => c.IsActive);    break;
+        case "code":
+        default:            q = isDesc ? q.OrderByDescending(c => c.Code)        : q.OrderBy(c => c.Code);        break;
+    }
 
-    // Map field yang boleh diubah
-    customer.Name            = dto.Name;
-    customer.TaxId           = dto.TaxId;
-    customer.BillingAddress  = dto.BillingAddress;
-    customer.ShippingAddress = dto.ShippingAddress;
-    customer.CreditLimit     = dto.CreditLimit;
-    customer.IsActive        = dto.IsActive;
+    var total = await q.CountAsync();
 
-    await _db.SaveChangesAsync();
+    var items = await q
+        .Skip((page - 1) * pageSize)
+        .Take(pageSize)
+        .ProjectTo<CustomerDto>(_mapper.ConfigurationProvider)
+        .ToListAsync();
+
+    return new PagedResult<CustomerDto>(items, total, page, pageSize, search);
 }
-
-public async Task DeleteAsync(Guid id)
-{
-    var customer = await _db.Customers
-        .SingleOrDefaultAsync(x => x.Id == id)
-        ?? throw new KeyNotFoundException("Customer not found.");
-
-    _db.Customers.Remove(customer);
-    await _db.SaveChangesAsync();
-}
-
 }
