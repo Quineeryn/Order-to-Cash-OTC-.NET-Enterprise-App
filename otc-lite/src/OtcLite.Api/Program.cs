@@ -12,6 +12,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Serilog;
 using OtcLite.Api.Middleware;
+using OtcLite.Api.Errors;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration));
@@ -55,11 +56,14 @@ builder.Services.AddValidatorsFromAssemblyContaining<CreateCustomerValidator>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddHealthChecks();
 builder.Services.AddMemoryCache();
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<ApiExceptionHandler>();    
 
 var app = builder.Build();
 
 app.UseSerilogRequestLogging();
 //app.UseHttpsRedirection();
+app.UseExceptionHandler();
 
 app.UseExceptionHandler(errApp =>
 {
