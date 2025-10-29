@@ -14,7 +14,15 @@ using Serilog;
 using OtcLite.Api.Middleware;
 using OtcLite.Api.Errors;
 
+Log.Logger = new LoggerConfiguration()
+    .Enrich.FromLogContext()
+    .MinimumLevel.Information()
+    .WriteTo.Console()
+    .WriteTo.File("logs/api-.log", rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7)
+    .CreateLogger();
+
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSerilog();
 builder.Host.UseSerilog((ctx, lc) => lc.ReadFrom.Configuration(ctx.Configuration));
 // Add services to the container.
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -60,6 +68,22 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();    
 
 var app = builder.Build();
+
+const string CorrelationHeader = "X-Correlation-Id";
+app.Use(async (ctx, next) =>
+{
+    // ambil dari header kalau ada, kalau tidak generate
+    var cid = ctx.Request.Headers.TryGetValue(CorrelationHeader, out var v) && !string.IsNullOrWhiteSpace(v)
+                ? v.ToString()
+                : Guid.NewGuid().ToString("n");
+
+    ctx.Items[CorrelationHeader] = cid;
+    ctx.Response.Headers[CorrelationHeader] = cid;
+
+    // kalau pakai Serilog, enrich scope
+    using (Serilog.Context.LogContext.PushProperty("CorrelationId", cid))
+        await next();
+});
 
 app.UseSerilogRequestLogging();
 //app.UseHttpsRedirection();
