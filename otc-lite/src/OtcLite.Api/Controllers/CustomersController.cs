@@ -3,6 +3,7 @@ using OtcLite.Application.Customers;
 using Asp.Versioning;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Xml.Serialization;
+using System.Globalization;
 
 namespace OtcLite.Api.Controllers;
 
@@ -97,6 +98,57 @@ public class CustomersController : ControllerBase
         await _svc.DeleteAsync(id);
         return NoContent();
     }
+
+    /// <summary>Export Customers sebagai CSV (ikut search & sort).</summary>
+[ProducesResponseType(StatusCodes.Status200OK)]
+[EnableRateLimiting("read")]
+[HttpGet("export")]
+[Produces("text/csv")]
+public async Task Export(
+    [FromQuery] string? search = null,
+    [FromQuery] string? sort   = "code",   // code|name|creditLimit|isActive
+    [FromQuery] string? dir    = "asc")    // asc|desc
+{
+    // Validasi ringan parameter (opsional — atau pakai ProblemDetails 400)
+    var allowedSort = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "code","name","creditLimit","isActive" };
+    var allowedDir  = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "asc","desc" };
+    if (!allowedSort.Contains(sort ?? "code")) sort = "code";
+    if (!allowedDir.Contains(dir ?? "asc")) dir = "asc";
+
+    Response.ContentType = "text/csv; charset=utf-8";
+    var fileName = $"customers_{DateTime.UtcNow:yyyyMMdd}.csv";
+    Response.Headers.ContentDisposition = $@"attachment; filename=""{fileName}""";
+
+    // Tulis CSV streaming
+    await using var writer = new StreamWriter(Response.Body);
+
+    // Header
+    await writer.WriteLineAsync("Code,Name,CreditLimit,IsActive");
+
+    // Escape helper
+    static string Csv(string? s)
+    {
+        s ??= string.Empty;
+        // escape double quote → ""
+        if (s.Contains('"') || s.Contains(',') || s.Contains('\n') || s.Contains('\r'))
+            return $"\"{s.Replace("\"", "\"\"")}\"";
+        return s;
+    }
+
+    await foreach (var r in _svc.StreamExportAsync(search, sort, dir))
+    {
+        var code   = Csv(r.Code);
+        var name   = Csv(r.Name);
+        var credit = r.CreditLimit.ToString("0.##", CultureInfo.InvariantCulture);
+        var active = r.IsActive ? "true" : "false";
+
+        await writer.WriteLineAsync($"{code},{name},{credit},{active}");
+        // (opsional) flush per batch besar; skip flush setiap row demi performa
+    }
+
+    await writer.FlushAsync();
+}
+
 
     // Wrapper untuk respons list agar XML rapi (bukan anonymous object)
     [XmlRoot("CustomersPage")]

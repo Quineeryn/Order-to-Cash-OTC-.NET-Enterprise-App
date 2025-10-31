@@ -1,0 +1,25 @@
+HTTP/1.1 200 OK
+Content-Type: text/csv; charset=utf-8
+Date: Fri, 31 Oct 2025 06:34:54 GMT
+Server: Kestrel
+Transfer-Encoding: chunked
+X-Correlation-Id: f062b3ae0ac94426ae7741bdf320e26b
+Content-Disposition: attachment; filename="customers_20251031.csv"
+api-supported-versions: 1.0
+
+Code,Name,CreditLimit,IsActive
+CUST-LIM-1,PT Limit,10000000,true
+CUST-LIM-9,PT Limit,10000000,true
+CUST-LIM-3,PT Limit,10000000,true
+CUST-LIM-5,PT Limit,10000000,true
+CUST-LIM-10,PT Limit,10000000,true
+CUST-LIM-4,PT Limit,10000000,true
+CUST-LIM-8,PT Limit,10000000,true
+CUST-LIM-6,PT Limit,10000000,true
+CUST-LIM-7,PT Limit,10000000,true
+CUST-LIM-2,PT Limit,10000000,true
+CUST-8001,PT Idem,10000000,true
+CUST-6001,PT Fresh Start,10000000,true
+CUST-ETAG-1,PT ETag Satu (Second Update),14000000,true
+CUST-OK-1,PT Contoh,15000000,true
+CUST-2001,PT Alpha,12000000,true

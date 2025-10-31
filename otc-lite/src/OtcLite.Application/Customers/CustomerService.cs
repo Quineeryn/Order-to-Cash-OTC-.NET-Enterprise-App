@@ -17,8 +17,7 @@ public interface ICustomerService
     Task UpdateAsync(Guid id, UpdateCustomerDto dto, string ifMatchBase64);
     Task DeleteAsync(Guid id);
     Task<PagedResult<CustomerDto>> ListAsync(int page, int pageSize, string? search, string? sort, string? dir);
-    
-
+     IAsyncEnumerable<CustomerExportRow> StreamExportAsync(string? search, string? sort, string? dir);
     
 }
 
@@ -120,34 +119,73 @@ public class CustomerService : ICustomerService
 
     public async Task<PagedResult<CustomerDto>> ListAsync(
     int page, int pageSize, string? search, string? sort, string? dir)
-{
-    var q = _db.Customers.AsNoTracking();
-
-    if (!string.IsNullOrWhiteSpace(search))
     {
-        var term = search.Trim();
-        q = q.Where(c => EF.Functions.Like(c.Code, $"%{term}%")
-                      || EF.Functions.Like(c.Name, $"%{term}%"));
+        var q = _db.Customers.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            q = q.Where(c => EF.Functions.Like(c.Code, $"%{term}%")
+                          || EF.Functions.Like(c.Name, $"%{term}%"));
+        }
+
+        var isDesc = string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
+        switch ((sort ?? "code").ToLowerInvariant())
+        {
+            case "name": q = isDesc ? q.OrderByDescending(c => c.Name) : q.OrderBy(c => c.Name); break;
+            case "creditlimit": q = isDesc ? q.OrderByDescending(c => c.CreditLimit) : q.OrderBy(c => c.CreditLimit); break;
+            case "isactive": q = isDesc ? q.OrderByDescending(c => c.IsActive) : q.OrderBy(c => c.IsActive); break;
+            case "code":
+            default: q = isDesc ? q.OrderByDescending(c => c.Code) : q.OrderBy(c => c.Code); break;
+        }
+
+        var total = await q.CountAsync();
+
+        var items = await q
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ProjectTo<CustomerDto>(_mapper.ConfigurationProvider)
+            .ToListAsync();
+
+        return new PagedResult<CustomerDto>(items, total, page, pageSize, search);
     }
 
-    var isDesc = string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
-    switch ((sort ?? "code").ToLowerInvariant())
+    public IAsyncEnumerable<CustomerExportRow> StreamExportAsync(string? search, string? sort, string? dir)
     {
-        case "name":        q = isDesc ? q.OrderByDescending(c => c.Name)        : q.OrderBy(c => c.Name);        break;
-        case "creditlimit": q = isDesc ? q.OrderByDescending(c => c.CreditLimit) : q.OrderBy(c => c.CreditLimit); break;
-        case "isactive":    q = isDesc ? q.OrderByDescending(c => c.IsActive)    : q.OrderBy(c => c.IsActive);    break;
-        case "code":
-        default:            q = isDesc ? q.OrderByDescending(c => c.Code)        : q.OrderBy(c => c.Code);        break;
+        var q = BuildQuery(search, sort, dir)
+            .Select(c => new CustomerExportRow
+            {
+                Code = c.Code,
+                Name = c.Name,
+                CreditLimit = c.CreditLimit,
+                IsActive = c.IsActive
+            });
+
+        return q.AsAsyncEnumerable();
+    }
+    
+     private IQueryable<Domain.Customer> BuildQuery(string? search, string? sort, string? dir)
+    {
+        var q = _db.Customers.AsNoTracking();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            q = q.Where(c => EF.Functions.Like(c.Code, $"%{term}%")
+                          || EF.Functions.Like(c.Name, $"%{term}%"));
+        }
+
+        var isDesc = string.Equals(dir, "desc", StringComparison.OrdinalIgnoreCase);
+        switch ((sort ?? "code").ToLowerInvariant())
+        {
+            case "name":        q = isDesc ? q.OrderByDescending(c => c.Name)        : q.OrderBy(c => c.Name);        break;
+            case "creditlimit": q = isDesc ? q.OrderByDescending(c => c.CreditLimit) : q.OrderBy(c => c.CreditLimit); break;
+            case "isactive":    q = isDesc ? q.OrderByDescending(c => c.IsActive)    : q.OrderBy(c => c.IsActive);    break;
+            case "code":
+            default:            q = isDesc ? q.OrderByDescending(c => c.Code)        : q.OrderBy(c => c.Code);        break;
+        }
+
+        return q;
     }
 
-    var total = await q.CountAsync();
-
-    var items = await q
-        .Skip((page - 1) * pageSize)
-        .Take(pageSize)
-        .ProjectTo<CustomerDto>(_mapper.ConfigurationProvider)
-        .ToListAsync();
-
-    return new PagedResult<CustomerDto>(items, total, page, pageSize, search);
-}
 }
